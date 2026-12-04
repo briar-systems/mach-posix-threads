@@ -79,9 +79,9 @@ demo suites are not CI jobs. Run them locally.
 `gate` is the check the branch rules require. It fails if any job it needs
 failed or was cancelled.
 
-The compiler is `MACH_REF`, a mach commit, in `ci.yml` until a 7.x release
-exists. `cd.yml` still names `MACH_VERSION`, an exact release, and moves to one
-then. Change either together with the `mach` range in `mach.toml`.
+The compiler is `MACH_VERSION`, an exact mach release, in both `ci.yml` and
+`cd.yml`. Change them together, and keep the `mach` range in `mach.toml` at or
+below it.
 
 ## Releases
 
