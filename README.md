@@ -1,46 +1,40 @@
-# mach-template
+# mach-posix-threads
 
-<!-- template -->
-A bone stock [Mach](https://github.com/briar-systems/mach) 6.3 Hello, World,
-the project `mach init` makes with every host target declared and its entry at
-`src/bin/<id>.mach`, with a GitHub repository set up around it: pull request CI
-on Linux, Windows and macOS, tag-driven releases with prebuilt binaries,
-protected branches, and a label set.
+std's thread backend over `pthread_create`, for loader-hosted linux processes.
 
-## Using this template
+A shared library, a dynamic executable or anything that links a C library on
+linux is loader-hosted. Thread-locals and C runtime state exist there only on
+threads the host creates, so `std.sync.thread.spawn` returns `unsupported` until
+a backend is installed. std names no libc symbol, so the backend is this package.
+This is the only code in the family that names `pthread_create`.
 
-```sh
-gh repo create <owner>/<repo> --template briar-systems/mach-template --public --clone
-cd <repo>
-./setup.sh
+## Use
+
+Depend on the package and import its module once, anywhere the build reaches.
+That puts the backend in the link, and `[link.c]` cascades to the program. It
+names the shared C library, found by the link on the system's search path, so a
+build needs no C compiler. The program's linux targets state `env = "gnu"`,
+which names the loader.
+
+```mach
+use posix_threads.backend;
 ```
 
-`setup.sh` is run-and-delete. It runs once, removes itself in the commit it
-makes, and is never needed again. If it fails partway, fix the cause and run
-it again. It:
+A static executable never consults the backend, and darwin and windows have
+their own system threads, so the module is empty there. `Config.stack_commit` is
+refused as `unsupported`. Exactly one backend belongs in a link. Keep secrets
+away from this seam: it is a `#[weak]` call, and constant-time code is not yet
+refused for passing one through it. Replacement is link time only, so a shared
+library that carries std and spawns has this package in its own link. No other
+image can supply it, and `LD_PRELOAD` does not.
 
-- sets the project id to the repository name, minus any leading `mach-` and
-  with dashes turned into underscores, and renames the entry file to match.
-  Pass an id to choose another: `./setup.sh <id>`
-- removes this section from the README
-- commits and pushes those changes
-- creates the `main` and `dev` branches and makes `dev` the default
-- allows merge commits only
-- replaces GitHub's stock labels with the set below
-- creates the `active`, `deferred` and `parked` status milestones, leaving
-  any that already exist as they are
-- adds rulesets that protect `main`, `dev` and `v*` tags
-
-It needs `git` and `gh`, logged in with admin rights on the repository.
-Update the copyright holder in `LICENSE` yourself.
-<!-- /template -->
+`demo/hosted` runs the backend end to end: `demo/hosted/run.sh path/to/mach`.
 
 ## Build
 
 ```sh
 mach dep pull .
 mach build .
-mach run .
 mach test . --timeout 5m
 ```
 
@@ -65,38 +59,45 @@ Issues are labeled on independent axes:
 | semver magnitude | `patch`, `minor`, `major` |
 | kind of work | `feature`, `fix`, `removal`, `chore`, `performance` |
 | where, omitted for core code | `testing`, `tooling`, `doc` |
-| severity and state | `critical`, `blocked`, `security` |
+| severity and state | `critical`, `blocked`, `parked`, `security` |
 | discussion | `discussion` |
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests. A pull request into `dev`
-builds and tests on `x86_64-linux`, and checks formatting and a release
-cross-build of every manifest target. A pull request into `main` also runs `aarch64-linux`,
-`x86_64-windows`, `aarch64-darwin` and `x86_64-darwin`. To run every leg on any
-branch, use `gh workflow run CI --ref <branch> -f heavy=all`.
+`.github/workflows/ci.yml` runs on pull requests, on Linux. It checks formatting,
+builds every target and runs the unit tests of the host target, where a test
+thread goes through the backend. Nothing runs under emulation.
 
-The last job, `gate`, is the check the branch rules require. It fails if any
-other job failed, or if a job is missing from its `needs`.
+To test on other hosts before merging, such as a darwin-specific change, dispatch
+it on the branch: `gh workflow run CI --ref <branch> -f runners='["macos-15"]'`.
+A project whose primary host is not Linux changes the default runner list in the
+`test` job's matrix.
 
-The compiler version is `MACH_VERSION` in `ci.yml`. Change it together with the
-`mach` range in `mach.toml`.
+CI checks that the project builds and its unit tests pass. Integration, load or
+demo suites are not CI jobs. Run them locally.
+
+`gate` is the check the branch rules require. It fails if any job it needs
+failed or was cancelled.
+
+The compiler is `MACH_VERSION`, an exact mach release, in both `ci.yml` and
+`cd.yml`. Change them together, and keep the `mach` range in `mach.toml` at or
+below it.
 
 ## Releases
 
-1. Set `version` in `mach.toml` and merge that into `dev`.
-2. Merge `dev` into `main` through a pull request, which runs every leg.
-3. Tag `main` and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+1. Set `version` in `mach.toml`, add its `CHANGELOG.md` section, and merge that into `dev`.
+2. Merge `dev` into `main`.
+3. Tag `main` and push the tag: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 
 `.github/workflows/cd.yml` checks that the tag matches the manifest version,
-runs every CI leg, and publishes a GitHub release with notes generated from the
-merged pull requests. The release carries every `bin` artifact the manifest
-builds, one archive per target (`.zip` for Windows, `.tar.gz` elsewhere), plus
-`SHA256SUMS`. The names and paths come from `mach build --plan`, so a new
-target or `bin` artifact in `mach.toml` is packaged with no workflow change. A
-project with no `bin` artifact, such as a library, releases as the tag and its
-notes alone, since consumers pin the tag. A tag with a prerelease part, such as
-`v1.0.0-rc.1`, is published as a prerelease.
+runs CI in the release profile on every host the project ships to (the
+`runners` list in `cd.yml`, trimmed to the targets it declares), cross-builds
+every artifact for every target in release, and publishes a GitHub release. Each artifact is packaged per target
+(`.zip` for Windows, `.tar.gz` elsewhere) with `SHA256SUMS`. Names and paths come
+from `mach build --plan`, so a new target or artifact needs no workflow change.
+The notes are the version's `CHANGELOG.md` section, or generated from merged pull
+requests when there is none. A tag with a prerelease part, such as `v1.0.0-rc.1`,
+is published as a prerelease.
 
 ## License
 
