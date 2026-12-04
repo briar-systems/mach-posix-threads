@@ -79,15 +79,15 @@ demo suites are not CI jobs. Run them locally.
 `gate` is the check the branch rules require. It fails if any job it needs
 failed or was cancelled.
 
-The compiler is `MACH_REF`, a mach commit, in `ci.yml` until a 7.x release
-exists. `cd.yml` still names `MACH_VERSION`, an exact release, and moves to one
-then. Change either together with the `mach` range in `mach.toml`.
+The compiler is `MACH_VERSION`, an exact mach release, in both `ci.yml` and
+`cd.yml`. Change them together, and keep the `mach` range in `mach.toml` at or
+below it.
 
 ## Releases
 
-1. Set `version` in `mach.toml` and merge that into `dev`.
+1. Set `version` in `mach.toml`, add its `CHANGELOG.md` section, and merge that into `dev`.
 2. Merge `dev` into `main`.
-3. Tag `main` and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Tag `main` and push the tag: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 
 `.github/workflows/cd.yml` checks that the tag matches the manifest version,
 runs CI in the release profile on every host the project ships to (the
