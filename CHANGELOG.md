@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
+### Changed
+- Builds with mach `^8` and std `^10.9.0`, whose thread entry is called by the platform's convention as pthreads calls it. Dependencies are pinned in `mach.toml`, and `dep/` is no longer tracked (mach#5311).
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
