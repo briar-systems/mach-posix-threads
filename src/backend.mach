@@ -10,8 +10,8 @@
 # secrets away from this seam.
 
 $if ($mach.build.sys == $mach.sys.linux) {
-    use std.types.size.usize;
     use std.system.os.linux.hosted.Entry;
+    use std.types.size.usize;
 
     val ENOTSUP: i64 = -95;
 
