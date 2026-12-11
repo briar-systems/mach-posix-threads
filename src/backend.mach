@@ -11,6 +11,7 @@
 
 $if ($mach.build.sys == $mach.sys.linux) {
     use std.types.size.usize;
+    use std.system.os.linux.hosted.Entry;
 
     val ENOTSUP: i64 = -95;
 
@@ -26,7 +27,7 @@ $if ($mach.build.sys == $mach.sys.linux) {
     #[library("c")]
     ext fun pthread_attr_destroy(attr: *Attributes) i32;
     #[library("c")]
-    ext fun pthread_create(thread: *usize, attr: *Attributes, entry: fun(*u8) *u8, arg: *u8) i32;
+    ext fun pthread_create(thread: *usize, attr: *Attributes, entry: Entry, arg: *u8) i32;
     #[library("c")]
     ext fun pthread_join(thread: usize, result: ptr) i32;
     #[library("c")]
@@ -39,7 +40,7 @@ $if ($mach.build.sys == $mach.sys.linux) {
     # handle:        receives the pthread_t
     # ret:           0, or a negative errno
     #[symbol("std_thread_backend_spawn")]
-    fun backend_spawn(entry: fun(*u8) *u8, arg: *u8, stack_reserve: usize, stack_commit: usize, handle: *usize) i64 {
+    fun backend_spawn(entry: Entry, arg: *u8, stack_reserve: usize, stack_commit: usize, handle: *usize) i64 {
         if (stack_commit != 0) { ret ENOTSUP; }
         var attr: Attributes;
         var rc:   i32 = pthread_attr_init(?attr);
