@@ -20,6 +20,11 @@ which names the loader.
 use posix_threads.backend;
 ```
 
+The package also defines `std_thread_backend_arm`. With it, a thread the host
+created, such as a C thread that calls into mach, runs the routine
+`std.sync.thread.arm_exit` gives it as it ends. It is a pthread key whose
+destructor is that routine, so std's heap gives such a thread's spans back.
+
 A static executable never consults the backend, and darwin and windows have
 their own system threads, so the module is empty there. `Config.stack_commit` is
 refused as `unsupported`. Exactly one backend belongs in a link. Keep secrets
