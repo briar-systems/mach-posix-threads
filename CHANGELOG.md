@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+### Changed
+- std is pinned to the release v10.10.0 (`^10.10.0`), which carries the commit 0.2.0 pinned from main.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
