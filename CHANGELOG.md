@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+- `std_thread_backend_arm`, the fourth backend symbol of std main. A thread the host created runs the routine `std.sync.thread.arm_exit` gives it as it ends, through a pthread key destructor, so std's heap gives that thread's spans back (#17).
+
+### Changed
+- std is pinned to the main commit that adds the symbol, briar-systems/mach-std#1233.
+
 ## [0.1.1] - 2026-12-11
 
 ### Changed
