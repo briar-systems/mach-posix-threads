@@ -1,16 +1,20 @@
 # std's thread backend over the host's pthread_create
 #
-# importing this module puts the three definitions in the link, where they
+# importing this module puts the four definitions in the link, where they
 # replace std's defaults by name, so std.sync.thread.spawn works in a
 # loader-hosted linux process and its threads carry every module's thread-locals
-# and the C runtime's per-thread state. std selects the path itself: a static
+# and the C runtime's per-thread state, and a thread the host created runs the
+# routine std.sync.thread.arm_exit gives it as it ends. std selects the path itself: a static
 # linux executable never reaches this, and darwin and windows have their own
 # system threads, so the module is empty there. the shapes are the ones
 # OS-CONTRACT.md in mach-std states, and the compiler does not check them. keep
 # secrets away from this seam.
 
+use std.sync.atomic;
+
 $if ($mach.build.sys == $mach.sys.linux) {
     use std.system.os.linux.hosted.Entry;
+    use std.system.os.shared.ExitRoutine;
     use std.types.size.usize;
 
     val ENOTSUP: i64 = -95;
@@ -32,6 +36,16 @@ $if ($mach.build.sys == $mach.sys.linux) {
     ext fun pthread_join(thread: usize, result: ptr) i32;
     #[library("c")]
     ext fun pthread_detach(thread: usize) i32;
+    #[library("c")]
+    ext fun pthread_key_create(key: *u32, destructor: ExitRoutine) i32;
+    #[library("c")]
+    ext fun pthread_setspecific(key: u32, value: ptr) i32;
+
+    # the key whose destructor runs the armed routine: 0 = untouched, 1 = one
+    # thread is creating it, 2 = ready, 3 = refused
+    var exit_key_state: i64 = 0;
+    var exit_key:       u32 = 0;
+    var exit_key_error: i64 = 0;
 
     # start a pthread that runs entry(arg)
     # ---
@@ -66,9 +80,37 @@ $if ($mach.build.sys == $mach.sys.linux) {
     fun backend_detach(handle: usize) i64 {
         ret -(pthread_detach(handle)::i64);
     }
+
+    # run f(arg) once as the calling thread ends, through a pthread key whose
+    # destructor is f. the key is made on the first call, so every call in a
+    # process passes the same f, and arg is never nil, since pthreads skips a
+    # destructor for a nil value
+    # ---
+    # ret: 0, or a negative errno
+    #[symbol("std_thread_backend_arm")]
+    fun backend_arm(f: ExitRoutine, arg: ptr) i64 {
+        val state: i64 = atomic.load(?exit_key_state);
+        if (state != 2) {
+            if (state == 3) { ret exit_key_error; }
+            var expected: i64 = 0;
+            if (atomic.cas(?exit_key_state, ?expected, 1)) {
+                var key: u32 = 0;
+                val rc:  i32 = pthread_key_create(?key, f);
+                if (rc != 0) {
+                    exit_key_error = -(rc::i64);
+                    atomic.store(?exit_key_state, 3);
+                    ret exit_key_error;
+                }
+                exit_key = key;
+                atomic.store(?exit_key_state, 2);
+            }
+            for (atomic.load(?exit_key_state) == 1) { atomic.spin_hint(); }
+            if (atomic.load(?exit_key_state) == 3) { ret exit_key_error; }
+        }
+        ret -(pthread_setspecific(exit_key, arg)::i64);
+    }
 }
 
-use std.sync.atomic;
 use std.sync.thread;
 
 var ran: i64 = 0;
@@ -85,4 +127,30 @@ test backend__a_spawned_thread_runs_and_joins {
     if (!(sel joined.ok))       { ret 2; }
     if (atomic.load(?ran) != 1) { ret 3; }
     ret 0;
+}
+
+$if ($mach.build.sys == $mach.sys.linux) {
+    use std.system.os;
+
+    var ended: i64 = 0;
+
+    fun count_end(arg: ptr) {
+        atomic.fetch_add(arg::*i64, 1);
+    }
+
+    fun arming_worker(arg: *u8) {
+        if (os.thread_exit_arm(count_end, (?ended)::ptr) != 0) { atomic.store(?ended, -100); }
+    }
+
+    # the thread is one the host created, so std asks this backend to run the
+    # routine, and pthreads runs it before the join returns
+    test backend__an_armed_routine_runs_once_as_its_thread_ends {
+        var t:       thread.Thread;
+        val spawned: thread.Operation = thread.spawn_with(arming_worker, nil, ?t);
+        if (!(sel spawned.ok)) { ret 1; }
+        val joined: thread.Operation = thread.join(?t);
+        if (!(sel joined.ok))         { ret 2; }
+        if (atomic.load(?ended) != 1) { ret 3; }
+        ret 0;
+    }
 }

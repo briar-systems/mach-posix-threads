@@ -88,4 +88,4 @@ need = []
 [dep.std]
 git = "https://github.com/briar-systems/mach-std"
 version = "^10.9.0"
-pin = "2f7223e7c4b5ad71385fc4a26095371c84450762"
+pin = "38a697becc88d9c4559450d929060c1a6c98460e"
