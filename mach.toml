@@ -1,6 +1,6 @@
 [project]
 id = "posix_threads"
-version = "0.2.1"
+version = "0.3.0"
 mach = "^8"
 src = "src"
 work = "out/{target.name}/{profile.name}"
@@ -87,5 +87,5 @@ need = []
 
 [dep.std]
 git = "https://github.com/briar-systems/mach-std"
-version = "^10.10.0"
-pin = "fc0fc33dc0c34ae3544930dddfaeef0fab301d5c"
+version = "^11.0.0"
+pin = "e0f0c11ebc45d0d873631be79ccfefc2a09d21bf"
